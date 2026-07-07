@@ -1,29 +1,35 @@
-# LPC Manager V5
+# LPC Manager Pro V1
 
-Logiciel local pour Le Petit Commerce : produits, stocks, achats, ventes, marges et exports.
+Version stable pour Le Petit Commerce.
+
+Fonctionne immédiatement avec sauvegarde dans le navigateur : produits, stock, achats, ventes, marges, alertes, exports JSON/CSV.
 
 ## Installation locale
 
 ```bash
-npm install
+npm install --legacy-peer-deps
 npm run dev
 ```
 
-Puis ouvrir l'adresse affichée, souvent :
+## Vercel
 
-```bash
-http://localhost:5173
+Variables à ajouter :
+
+```text
+VITE_SUPABASE_URL=https://rsdcqfuccxilyytuomae.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=ta_cle_publishable
 ```
 
-## Déploiement Vercel
+Réglages Vercel :
 
-1. Envoyer tous les fichiers sur GitHub.
-2. Importer le dépôt dans Vercel.
-3. Framework : Vite.
-4. Build command : `npm run build`.
-5. Output directory : `dist`.
+```text
+Framework: Vite
+Install Command: npm install --legacy-peer-deps
+Build Command: npm run build
+Output Directory: dist
+```
 
-## Important
+## Supabase
 
-Cette V5 fonctionne sans Supabase. Les données sont stockées dans le navigateur via localStorage.
-Pense à faire régulièrement une sauvegarde JSON depuis l'onglet Sauvegarde.
+Le fichier `supabase/schema.sql` contient les tables à créer dans Supabase > SQL Editor.
+La V1 fonctionne même sans Supabase. La connexion peut être testée dans l'onglet Supabase de l'application.

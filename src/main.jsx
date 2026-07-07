@@ -1,135 +1,104 @@
-import React, { useMemo, useState } from 'react';
-import { createRoot } from 'react-dom/client';
-import './style.css';
+import React, { useMemo, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import './style.css'
 
-const STORE_KEY = 'lpc-manager-v5-data';
-const uid = () => `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-const euro = (n) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(Number(n || 0));
-const today = () => new Date().toISOString().slice(0, 10);
+const STORE_KEY = 'lpc-manager-pro-v1'
+const emptyForm = { name:'', category:'Tabac', supplier:'', barcode:'', purchasePrice:'', salePrice:'', stock:'', minStock:'5', tva:'20' }
 
 const starter = {
-  shop: { name: 'Le Petit Commerce', city: 'Anthon' },
-  categories: ['Tabac', 'FDJ', 'Boissons', 'Épicerie', 'Pizzeria', 'Colis', 'Divers'],
   products: [
-    { id: uid(), name: 'Coca-Cola 33cl', category: 'Boissons', sku: 'BOI-001', buyPrice: 0.65, sellPrice: 1.50, vat: 20, stock: 24, minStock: 8, active: true },
-    { id: uid(), name: 'Red Bull 25cl', category: 'Boissons', sku: 'BOI-002', buyPrice: 1.05, sellPrice: 2.50, vat: 20, stock: 18, minStock: 6, active: true },
-    { id: uid(), name: 'Pizza Margherita', category: 'Pizzeria', sku: 'PIZ-001', buyPrice: 2.10, sellPrice: 9.50, vat: 10, stock: 0, minStock: 0, active: true }
+    {id: crypto.randomUUID(), name:'Coca-Cola 33cl', category:'Boissons', supplier:'', barcode:'', purchasePrice:0.65, salePrice:1.50, stock:24, minStock:8, tva:5.5, createdAt:new Date().toISOString()},
+    {id: crypto.randomUUID(), name:'JNR', category:'Vape', supplier:'', barcode:'', purchasePrice:12.00, salePrice:24.90, stock:10, minStock:3, tva:20, createdAt:new Date().toISOString()}
   ],
-  purchases: [],
-  sales: []
-};
-
-function loadData() {
-  try {
-    const raw = localStorage.getItem(STORE_KEY);
-    return raw ? JSON.parse(raw) : starter;
-  } catch {
-    return starter;
-  }
+  movements: [],
+  suppliers: ['Metro','Promocash','Grossiste tabac'],
+  settings: { shopName:'Le Petit Commerce' }
 }
 
-function saveData(data) { localStorage.setItem(STORE_KEY, JSON.stringify(data)); }
+function loadData(){
+  try { return JSON.parse(localStorage.getItem(STORE_KEY)) || starter } catch { return starter }
+}
+function saveData(data){ localStorage.setItem(STORE_KEY, JSON.stringify(data)) }
+const eur = n => new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(Number(n)||0)
+const pct = n => `${(Number(n)||0).toFixed(1)} %`
 
-function App() {
-  const [data, setData] = useState(loadData);
-  const [tab, setTab] = useState('dashboard');
-  const [search, setSearch] = useState('');
+function App(){
+  const [data,setDataState] = useState(loadData)
+  const [tab,setTab] = useState('dashboard')
+  const [query,setQuery] = useState('')
+  const [form,setForm] = useState(emptyForm)
+  const [sale,setSale] = useState({productId:'', qty:'1'})
+  const [purchase,setPurchase] = useState({productId:'', qty:'1', unitCost:''})
+  const [message,setMessage] = useState('')
 
-  const update = (fn) => setData(prev => {
-    const next = typeof fn === 'function' ? fn(structuredClone(prev)) : fn;
-    saveData(next);
-    return next;
-  });
+  const setData = next => { setDataState(next); saveData(next) }
+  const products = data.products || []
+  const filtered = products.filter(p => `${p.name} ${p.category} ${p.barcode}`.toLowerCase().includes(query.toLowerCase()))
+  const stats = useMemo(()=>{
+    const stockValue = products.reduce((s,p)=>s + (Number(p.purchasePrice)||0)*(Number(p.stock)||0),0)
+    const saleValue = products.reduce((s,p)=>s + (Number(p.salePrice)||0)*(Number(p.stock)||0),0)
+    const low = products.filter(p => Number(p.stock)<=Number(p.minStock)).length
+    const salesToday = (data.movements||[]).filter(m=>m.type==='sale' && m.date?.slice(0,10)===new Date().toISOString().slice(0,10)).reduce((s,m)=>s+Number(m.total||0),0)
+    return {stockValue,saleValue,low,salesToday,count:products.length}
+  },[data])
 
-  const stats = useMemo(() => {
-    const active = data.products.filter(p => p.active);
-    const stockValue = active.reduce((s, p) => s + Number(p.stock || 0) * Number(p.buyPrice || 0), 0);
-    const theoreticalRevenue = active.reduce((s, p) => s + Number(p.stock || 0) * Number(p.sellPrice || 0), 0);
-    const alerts = active.filter(p => Number(p.stock || 0) <= Number(p.minStock || 0));
-    const salesTotal = data.sales.reduce((s, x) => s + Number(x.total || 0), 0);
-    const marginTotal = data.sales.reduce((s, x) => s + Number(x.margin || 0), 0);
-    return { activeCount: active.length, stockValue, theoreticalRevenue, alerts, salesTotal, marginTotal };
-  }, [data]);
+  function addProduct(e){
+    e.preventDefault()
+    if(!form.name.trim()) return setMessage('Nom du produit obligatoire')
+    const product = { id: crypto.randomUUID(), name:form.name.trim(), category:form.category||'Autre', supplier:form.supplier||'', barcode:form.barcode||'', purchasePrice:Number(form.purchasePrice)||0, salePrice:Number(form.salePrice)||0, stock:Number(form.stock)||0, minStock:Number(form.minStock)||0, tva:Number(form.tva)||20, createdAt:new Date().toISOString() }
+    const next = {...data, products:[product,...products], suppliers: Array.from(new Set([...(data.suppliers||[]), product.supplier].filter(Boolean)))}
+    setData(next); setForm(emptyForm); setMessage('Produit ajouté')
+  }
+  function removeProduct(id){ if(confirm('Supprimer ce produit ?')) setData({...data, products:products.filter(p=>p.id!==id)}) }
+  function updateStock(productId, qty, type, unitCost){
+    const p = products.find(x=>x.id===productId); if(!p) return setMessage('Choisis un produit')
+    const q = Math.max(1, Number(qty)||1)
+    const sign = type==='sale' ? -1 : 1
+    const nextProducts = products.map(x=> x.id===productId ? {...x, stock: Math.max(0, Number(x.stock)+sign*q), purchasePrice: type==='purchase' && unitCost!=='' ? Number(unitCost)||x.purchasePrice : x.purchasePrice } : x)
+    const total = type==='sale' ? q*(Number(p.salePrice)||0) : q*(Number(unitCost||p.purchasePrice)||0)
+    const movement = {id:crypto.randomUUID(), type, productId, productName:p.name, qty:q, unitCost:Number(unitCost||p.purchasePrice)||0, salePrice:Number(p.salePrice)||0, total, date:new Date().toISOString()}
+    setData({...data, products:nextProducts, movements:[movement,...(data.movements||[])]})
+    setMessage(type==='sale'?'Vente enregistrée':'Entrée stock enregistrée')
+  }
+  function exportJson(){
+    const blob = new Blob([JSON.stringify(data,null,2)],{type:'application/json'}); const a=document.createElement('a')
+    a.href=URL.createObjectURL(blob); a.download=`lpc-manager-sauvegarde-${new Date().toISOString().slice(0,10)}.json`; a.click()
+  }
+  function exportCsv(){
+    const header = ['Nom','Catégorie','Fournisseur','Code-barres','PA HT','PV TTC','Stock','Stock mini','TVA','Marge €','Marge %']
+    const rows = products.map(p=>[p.name,p.category,p.supplier,p.barcode,p.purchasePrice,p.salePrice,p.stock,p.minStock,p.tva,(p.salePrice-p.purchasePrice).toFixed(2), p.salePrice?(((p.salePrice-p.purchasePrice)/p.salePrice)*100).toFixed(1):0])
+    const csv = [header,...rows].map(r=>r.map(v=>`"${String(v??'').replaceAll('"','""')}"`).join(';')).join('\n')
+    const blob = new Blob([csv],{type:'text/csv;charset=utf-8'}); const a=document.createElement('a')
+    a.href=URL.createObjectURL(blob); a.download='produits-lpc-manager.csv'; a.click()
+  }
+  function importJson(ev){
+    const file = ev.target.files?.[0]; if(!file) return
+    const reader = new FileReader(); reader.onload=()=>{ try{ const imported=JSON.parse(reader.result); if(!Array.isArray(imported.products)) throw new Error('format'); setData(imported); setMessage('Sauvegarde importée') } catch { setMessage('Fichier invalide') } }; reader.readAsText(file)
+  }
+  async function testSupabase(){
+    const url = import.meta.env.VITE_SUPABASE_URL; const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY
+    if(!url || !key) return setMessage('Variables Supabase absentes dans Vercel')
+    try { const r = await fetch(`${url}/rest/v1/`, {headers:{apikey:key, Authorization:`Bearer ${key}`}}); setMessage(r.status < 500 ? 'Connexion Supabase OK' : 'Supabase répond avec une erreur') } catch { setMessage('Connexion Supabase impossible') }
+  }
 
   return <div className="app">
-    <aside className="sidebar">
-      <div className="brand"><span className="logo">LPC</span><div><b>Manager V5</b><small>Le Petit Commerce</small></div></div>
-      {[['dashboard','Tableau de bord'],['products','Produits'],['sales','Ventes'],['purchases','Achats / Stock'],['settings','Sauvegarde']].map(([k,l]) =>
-        <button key={k} className={tab===k?'active':''} onClick={()=>setTab(k)}>{l}</button>
-      )}
-    </aside>
-    <main className="main">
-      <header className="top"><div><h1>{title(tab)}</h1><p>Gestion locale fiable : produits, stock, ventes, marges.</p></div><div className="date">{new Date().toLocaleDateString('fr-FR')}</div></header>
-      {tab === 'dashboard' && <Dashboard stats={stats} data={data} setTab={setTab} />}
-      {tab === 'products' && <Products data={data} update={update} search={search} setSearch={setSearch} />}
-      {tab === 'sales' && <Sales data={data} update={update} />}
-      {tab === 'purchases' && <Purchases data={data} update={update} />}
-      {tab === 'settings' && <Settings data={data} update={update} />}
+    <aside><h1>LPC <span>Manager Pro</span></h1><p>Le Petit Commerce</p>{['dashboard','products','stock','sales','purchases','backup','supabase'].map(t=><button key={t} className={tab===t?'active':''} onClick={()=>setTab(t)}>{label(t)}</button>)}</aside>
+    <main><header><div><h2>{label(tab)}</h2><p>Gestion simple, stable et prête pour Vercel.</p></div>{message && <strong className="msg">{message}</strong>}</header>
+    {tab==='dashboard' && <section className="grid cards"><Card title="Produits" value={stats.count}/><Card title="Valeur stock achat" value={eur(stats.stockValue)}/><Card title="Valeur stock vente" value={eur(stats.saleValue)}/><Card title="Ventes du jour" value={eur(stats.salesToday)}/><Card title="Alertes stock" value={stats.low}/></section>}
+    {tab==='products' && <section className="panel"><h3>Ajouter un produit</h3><form onSubmit={addProduct} className="form">{['name','category','supplier','barcode','purchasePrice','salePrice','stock','minStock','tva'].map(k=><label key={k}>{fieldName(k)}<input value={form[k]} onChange={e=>setForm({...form,[k]:e.target.value})} type={['purchasePrice','salePrice','stock','minStock','tva'].includes(k)?'number':'text'} step="0.01" /></label>)}<button>Ajouter</button></form><ProductTable products={filtered} query={query} setQuery={setQuery} removeProduct={removeProduct}/></section>}
+    {tab==='stock' && <section className="panel"><h3>Stock faible</h3><ProductTable products={products.filter(p=>Number(p.stock)<=Number(p.minStock))} removeProduct={removeProduct}/></section>}
+    {tab==='sales' && <section className="panel"><h3>Enregistrer une vente</h3><Select products={products} state={sale} setState={setSale}/><button onClick={()=>updateStock(sale.productId,sale.qty,'sale')}>Valider la vente</button><Movements items={(data.movements||[]).filter(m=>m.type==='sale')}/></section>}
+    {tab==='purchases' && <section className="panel"><h3>Entrée stock / achat fournisseur</h3><Select products={products} state={purchase} setState={setPurchase}/><input placeholder="Prix d'achat unitaire" type="number" step="0.01" value={purchase.unitCost} onChange={e=>setPurchase({...purchase,unitCost:e.target.value})}/><button onClick={()=>updateStock(purchase.productId,purchase.qty,'purchase',purchase.unitCost)}>Ajouter au stock</button><Movements items={(data.movements||[]).filter(m=>m.type==='purchase')}/></section>}
+    {tab==='backup' && <section className="panel"><h3>Sauvegarde</h3><p>Les données sont sauvegardées dans le navigateur. Exporte un JSON régulièrement.</p><button onClick={exportJson}>Exporter sauvegarde JSON</button><button onClick={exportCsv}>Exporter produits CSV</button><label className="import">Importer JSON<input type="file" accept="application/json" onChange={importJson}/></label></section>}
+    {tab==='supabase' && <section className="panel"><h3>Supabase</h3><p>Variables attendues dans Vercel :</p><code>VITE_SUPABASE_URL</code><code>VITE_SUPABASE_PUBLISHABLE_KEY</code><button onClick={testSupabase}>Tester la connexion</button><p>La V1 fonctionne déjà en localStorage. La synchro cloud sera activée quand les tables seront créées avec le fichier SQL fourni.</p></section>}
     </main>
-  </div>;
+  </div>
 }
+function label(t){return {dashboard:'Tableau de bord',products:'Produits',stock:'Alertes stock',sales:'Ventes',purchases:'Achats',backup:'Sauvegarde',supabase:'Supabase'}[t]||t}
+function fieldName(k){return {name:'Nom',category:'Catégorie',supplier:'Fournisseur',barcode:'Code-barres',purchasePrice:'Prix achat',salePrice:'Prix vente',stock:'Stock',minStock:'Stock mini',tva:'TVA %'}[k]}
+function Card({title,value}){return <div className="card"><span>{title}</span><b>{value}</b></div>}
+function Select({products,state,setState}){return <div className="line"><select value={state.productId} onChange={e=>setState({...state,productId:e.target.value})}><option value="">Choisir un produit</option>{products.map(p=><option key={p.id} value={p.id}>{p.name} — stock {p.stock}</option>)}</select><input type="number" min="1" value={state.qty} onChange={e=>setState({...state,qty:e.target.value})}/></div>}
+function ProductTable({products,query,setQuery,removeProduct}){return <><div className="toolbar">{setQuery&&<input placeholder="Rechercher" value={query} onChange={e=>setQuery(e.target.value)}/>}</div><div className="table"><table><thead><tr><th>Produit</th><th>Cat.</th><th>PA</th><th>PV</th><th>Marge</th><th>Stock</th><th></th></tr></thead><tbody>{products.map(p=>{const margin=(Number(p.salePrice)||0)-(Number(p.purchasePrice)||0); const marginPct=p.salePrice?margin/p.salePrice*100:0; return <tr key={p.id}><td><b>{p.name}</b><small>{p.barcode}</small></td><td>{p.category}</td><td>{eur(p.purchasePrice)}</td><td>{eur(p.salePrice)}</td><td>{eur(margin)}<small>{pct(marginPct)}</small></td><td className={Number(p.stock)<=Number(p.minStock)?'low':''}>{p.stock}</td><td><button className="danger" onClick={()=>removeProduct(p.id)}>Suppr.</button></td></tr>})}</tbody></table></div></>}
+function Movements({items}){return <div className="table"><table><thead><tr><th>Date</th><th>Produit</th><th>Qté</th><th>Total</th></tr></thead><tbody>{items.slice(0,30).map(m=><tr key={m.id}><td>{new Date(m.date).toLocaleString('fr-FR')}</td><td>{m.productName}</td><td>{m.qty}</td><td>{eur(m.total)}</td></tr>)}</tbody></table></div>}
 
-function title(tab) { return { dashboard:'Tableau de bord', products:'Produits', sales:'Ventes', purchases:'Achats / Stock', settings:'Sauvegarde' }[tab]; }
-
-function Dashboard({ stats, data, setTab }) {
-  return <>
-    <section className="cards">
-      <Card label="Produits actifs" value={stats.activeCount} />
-      <Card label="Valeur du stock" value={euro(stats.stockValue)} />
-      <Card label="CA ventes enregistrées" value={euro(stats.salesTotal)} />
-      <Card label="Marge estimée" value={euro(stats.marginTotal)} />
-    </section>
-    <section className="grid2">
-      <div className="panel"><h2>Alertes stock</h2>{stats.alerts.length ? <table><tbody>{stats.alerts.map(p=><tr key={p.id}><td><b>{p.name}</b><br/><small>{p.category}</small></td><td>{p.stock}</td><td>mini {p.minStock}</td></tr>)}</tbody></table> : <p className="empty">Aucune alerte stock.</p>}<button onClick={()=>setTab('purchases')}>Entrer du stock</button></div>
-      <div className="panel"><h2>Dernières ventes</h2>{data.sales.slice(-6).reverse().map(s=><div className="line" key={s.id}><span>{s.date} — {s.productName} × {s.qty}</span><b>{euro(s.total)}</b></div>)}{!data.sales.length && <p className="empty">Aucune vente saisie.</p>}</div>
-    </section>
-  </>;
-}
-function Card({ label, value }) { return <div className="card"><small>{label}</small><strong>{value}</strong></div>; }
-
-function Products({ data, update, search, setSearch }) {
-  const [form, setForm] = useState({ name:'', category:data.categories[0] || 'Divers', sku:'', buyPrice:'', sellPrice:'', vat:20, stock:0, minStock:0 });
-  const products = data.products.filter(p => `${p.name} ${p.category} ${p.sku}`.toLowerCase().includes(search.toLowerCase()));
-  const add = (e) => { e.preventDefault(); if (!form.name.trim()) return; update(d => { d.products.push({ ...form, id: uid(), buyPrice:+form.buyPrice||0, sellPrice:+form.sellPrice||0, vat:+form.vat||0, stock:+form.stock||0, minStock:+form.minStock||0, active:true }); return d; }); setForm({ ...form, name:'', sku:'', buyPrice:'', sellPrice:'', stock:0, minStock:0 }); };
-  const remove = id => update(d => { const p=d.products.find(x=>x.id===id); if(p) p.active=false; return d; });
-  return <>
-    <form className="panel form" onSubmit={add}><h2>Ajouter un produit</h2>
-      <input placeholder="Nom du produit" value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/>
-      <select value={form.category} onChange={e=>setForm({...form,category:e.target.value})}>{data.categories.map(c=><option key={c}>{c}</option>)}</select>
-      <input placeholder="Référence / code" value={form.sku} onChange={e=>setForm({...form,sku:e.target.value})}/>
-      <input type="number" step="0.01" placeholder="Prix achat HT/TTC" value={form.buyPrice} onChange={e=>setForm({...form,buyPrice:e.target.value})}/>
-      <input type="number" step="0.01" placeholder="Prix vente TTC" value={form.sellPrice} onChange={e=>setForm({...form,sellPrice:e.target.value})}/>
-      <select value={form.vat} onChange={e=>setForm({...form,vat:e.target.value})}><option>20</option><option>10</option><option>5.5</option><option>2.1</option><option>0</option></select>
-      <input type="number" placeholder="Stock" value={form.stock} onChange={e=>setForm({...form,stock:e.target.value})}/>
-      <input type="number" placeholder="Stock mini" value={form.minStock} onChange={e=>setForm({...form,minStock:e.target.value})}/>
-      <button>Ajouter</button>
-    </form>
-    <div className="panel"><div className="toolbar"><h2>Liste produits</h2><input placeholder="Rechercher..." value={search} onChange={e=>setSearch(e.target.value)}/></div>
-      <table><thead><tr><th>Produit</th><th>Catégorie</th><th>Achat</th><th>Vente</th><th>Marge</th><th>Stock</th><th></th></tr></thead><tbody>{products.filter(p=>p.active).map(p=><tr key={p.id}><td><b>{p.name}</b><br/><small>{p.sku || 'Sans référence'}</small></td><td>{p.category}</td><td>{euro(p.buyPrice)}</td><td>{euro(p.sellPrice)}</td><td>{euro((p.sellPrice||0)-(p.buyPrice||0))}</td><td className={p.stock<=p.minStock?'danger':''}>{p.stock}</td><td><button className="ghost" onClick={()=>remove(p.id)}>Archiver</button></td></tr>)}</tbody></table>
-    </div>
-  </>;
-}
-
-function Sales({ data, update }) {
-  const [line, setLine] = useState({ productId:data.products.find(p=>p.active)?.id || '', qty:1, date:today() });
-  const product = data.products.find(p=>p.id===line.productId);
-  const addSale = e => { e.preventDefault(); if(!product) return; const qty=+line.qty||1; update(d=>{ const p=d.products.find(x=>x.id===line.productId); const total=qty*(+p.sellPrice||0); const margin=qty*((+p.sellPrice||0)-(+p.buyPrice||0)); d.sales.push({id:uid(), date:line.date, productId:p.id, productName:p.name, qty,total,margin}); if(p.category !== 'Pizzeria') p.stock=Math.max(0,(+p.stock||0)-qty); return d; }); setLine({...line, qty:1}); };
-  return <div className="grid2"><form className="panel form single" onSubmit={addSale}><h2>Enregistrer une vente</h2><input type="date" value={line.date} onChange={e=>setLine({...line,date:e.target.value})}/><select value={line.productId} onChange={e=>setLine({...line,productId:e.target.value})}>{data.products.filter(p=>p.active).map(p=><option key={p.id} value={p.id}>{p.name} — {euro(p.sellPrice)}</option>)}</select><input type="number" min="1" value={line.qty} onChange={e=>setLine({...line,qty:e.target.value})}/><button>Valider la vente</button>{product && <p className="hint">Total : {euro((+line.qty||0)*(+product.sellPrice||0))}</p>}</form><div className="panel"><h2>Historique ventes</h2><table><tbody>{data.sales.slice().reverse().map(s=><tr key={s.id}><td>{s.date}<br/><b>{s.productName}</b></td><td>× {s.qty}</td><td>{euro(s.total)}</td></tr>)}</tbody></table></div></div>;
-}
-
-function Purchases({ data, update }) {
-  const [line, setLine] = useState({ productId:data.products.find(p=>p.active)?.id || '', qty:1, date:today(), note:'' });
-  const add = e => { e.preventDefault(); update(d=>{ const p=d.products.find(x=>x.id===line.productId); if(!p) return d; const qty=+line.qty||0; p.stock=(+p.stock||0)+qty; d.purchases.push({id:uid(), date:line.date, productId:p.id, productName:p.name, qty, note:line.note}); return d; }); setLine({...line, qty:1, note:''}); };
-  return <div className="grid2"><form className="panel form single" onSubmit={add}><h2>Ajouter du stock</h2><input type="date" value={line.date} onChange={e=>setLine({...line,date:e.target.value})}/><select value={line.productId} onChange={e=>setLine({...line,productId:e.target.value})}>{data.products.filter(p=>p.active).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><input type="number" min="1" value={line.qty} onChange={e=>setLine({...line,qty:e.target.value})}/><input placeholder="Note fournisseur / facture" value={line.note} onChange={e=>setLine({...line,note:e.target.value})}/><button>Ajouter au stock</button></form><div className="panel"><h2>Entrées récentes</h2>{data.purchases.slice().reverse().map(p=><div className="line" key={p.id}><span>{p.date} — {p.productName} × {p.qty}<br/><small>{p.note}</small></span></div>)}</div></div>;
-}
-
-function Settings({ data, update }) {
-  const exportJson = () => { const blob = new Blob([JSON.stringify(data,null,2)], {type:'application/json'}); download(blob, 'sauvegarde-lpc-manager-v5.json'); };
-  const exportCsv = () => { const rows = [['nom','categorie','reference','prix_achat','prix_vente','tva','stock','stock_mini'], ...data.products.filter(p=>p.active).map(p=>[p.name,p.category,p.sku,p.buyPrice,p.sellPrice,p.vat,p.stock,p.minStock])]; download(new Blob([rows.map(r=>r.map(v=>`"${String(v??'').replaceAll('"','""')}"`).join(';')).join('\n')], {type:'text/csv'}), 'produits-lpc-manager-v5.csv'); };
-  const reset = () => { if(confirm('Remettre les données de démonstration ?')) update(starter); };
-  return <div className="panel"><h2>Sauvegarde et sécurité</h2><p>Tes données sont enregistrées dans le navigateur de cet ordinateur. Pour changer de PC ou avant une grosse modification, exporte une sauvegarde.</p><div className="actions"><button onClick={exportJson}>Exporter sauvegarde JSON</button><button onClick={exportCsv}>Exporter produits CSV</button><button className="dangerBtn" onClick={reset}>Réinitialiser démo</button></div><h2>Catégories</h2><CategoryEditor data={data} update={update}/></div>;
-}
-function CategoryEditor({data, update}) { const [name,setName]=useState(''); return <div><div className="chips">{data.categories.map(c=><span key={c}>{c}</span>)}</div><form className="inline" onSubmit={e=>{e.preventDefault(); if(!name.trim())return; update(d=>{ if(!d.categories.includes(name.trim())) d.categories.push(name.trim()); return d;}); setName('');}}><input placeholder="Nouvelle catégorie" value={name} onChange={e=>setName(e.target.value)}/><button>Ajouter</button></form></div>; }
-function download(blob, filename) { const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=filename; a.click(); URL.revokeObjectURL(a.href); }
-
-createRoot(document.getElementById('root')).render(<App />);
+createRoot(document.getElementById('root')).render(<App />)

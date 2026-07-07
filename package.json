@@ -1,12 +1,14 @@
 {
-  "name": "lpc-manager-v5",
+  "name": "lpc-manager-pro-v1",
   "private": true,
-  "version": "5.0.0",
+  "version": "1.0.0",
   "type": "module",
+  "engines": { "node": "20.x" },
+  "packageManager": "npm@10.8.2",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --host 0.0.0.0",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
