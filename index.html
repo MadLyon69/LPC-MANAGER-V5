@@ -1,13 +1,81 @@
 <!doctype html>
 <html lang="fr">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#111827" />
-    <title>LPC Manager Pro</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
-  </body>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>LPC Manager Solo</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root{--bg:#f6f7fb;--card:#fff;--text:#18212f;--muted:#677183;--line:#e5e7ef;--accent:#111827;--ok:#0f9f6e;--warn:#d97706;--bad:#dc2626}
+    *{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--text)}
+    header{background:#111827;color:white;padding:18px 22px;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}h1{font-size:22px;margin:0}.tag{font-size:12px;background:#273244;border-radius:999px;padding:6px 10px}.wrap{max-width:1280px;margin:0 auto;padding:20px}.grid{display:grid;grid-template-columns:260px 1fr;gap:18px}.side,.card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 25px rgba(18,28,45,.05)}.side{padding:12px;height:max-content;position:sticky;top:14px}.tab{display:block;width:100%;padding:12px 14px;border:0;background:transparent;text-align:left;border-radius:12px;font-weight:700;color:#334155;cursor:pointer}.tab.active,.tab:hover{background:#111827;color:white}.card{padding:18px;margin-bottom:18px}h2{margin:0 0 14px;font-size:20px}.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.stat{background:white;border:1px solid var(--line);border-radius:16px;padding:16px}.stat b{display:block;font-size:24px;margin-top:6px}.muted{color:var(--muted);font-size:13px}.row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:10px}.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:10px}.row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:10px}input,select,textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;background:white;font-size:14px}button{border:0;border-radius:12px;background:#111827;color:white;padding:12px 14px;font-weight:800;cursor:pointer}button.secondary{background:#eef2f7;color:#111827}button.danger{background:#dc2626}button.ok{background:#0f9f6e}table{width:100%;border-collapse:collapse;background:white;border-radius:12px;overflow:hidden}th,td{border-bottom:1px solid var(--line);padding:11px;text-align:left;font-size:14px}th{background:#f8fafc;color:#475569}.pill{display:inline-block;border-radius:999px;padding:4px 8px;font-size:12px;font-weight:800}.low{background:#fff7ed;color:#c2410c}.okpill{background:#ecfdf5;color:#047857}.badpill{background:#fef2f2;color:#b91c1c}.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}.hidden{display:none!important}.notice{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;border-radius:14px;padding:12px;margin-bottom:14px}.success{background:#ecfdf5;border:1px solid #a7f3d0;color:#047857;border-radius:14px;padding:12px;margin-bottom:14px}.small{font-size:12px}.actions{display:flex;gap:6px;flex-wrap:wrap}.actions button{padding:8px 10px;font-size:12px}@media(max-width:850px){.grid{grid-template-columns:1fr}.side{position:static}.stats,.row,.row3,.row2{grid-template-columns:1fr}table{display:block;overflow-x:auto;white-space:nowrap}}
+  </style>
+</head>
+<body>
+<header><div><h1>LPC Manager Solo</h1><div class="muted" style="color:#cbd5e1">Le Petit Commerce · Produits · Stock · Achats · Ventes</div></div><span id="mode" class="tag">Local</span></header>
+<div class="wrap">
+  <div id="msg"></div>
+  <div class="grid">
+    <aside class="side">
+      <button class="tab active" data-view="dashboard">Tableau de bord</button>
+      <button class="tab" data-view="products">Produits</button>
+      <button class="tab" data-view="stock">Stock</button>
+      <button class="tab" data-view="purchases">Achats</button>
+      <button class="tab" data-view="sales">Ventes</button>
+      <button class="tab" data-view="supabase">Supabase</button>
+      <button class="tab" data-view="backup">Sauvegarde</button>
+    </aside>
+    <main>
+      <section id="dashboard" class="view"></section>
+      <section id="products" class="view hidden"></section>
+      <section id="stock" class="view hidden"></section>
+      <section id="purchases" class="view hidden"></section>
+      <section id="sales" class="view hidden"></section>
+      <section id="supabase" class="view hidden"></section>
+      <section id="backup" class="view hidden"></section>
+    </main>
+  </div>
+</div>
+<script>
+const $=s=>document.querySelector(s);const $$=s=>[...document.querySelectorAll(s)];
+const uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now()+Math.random().toString(16).slice(2);
+const money=n=>(Number(n)||0).toLocaleString('fr-FR',{style:'currency',currency:'EUR'});
+let state=JSON.parse(localStorage.getItem('lpc_solo_state')||'null')||{products:[{id:uid(),name:'Coca-Cola 33cl',cat:'Boissons',supplier:'',barcode:'',buy:0.55,sell:1.50,stock:24,min:6},{id:uid(),name:'Chips nature',cat:'Snack',supplier:'',barcode:'',buy:0.70,sell:1.80,stock:12,min:5}],purchases:[],sales:[],settings:{url:'',key:''}};
+let supabaseClient=null;
+function save(){localStorage.setItem('lpc_solo_state',JSON.stringify(state));}
+function msg(t,kind='success'){ $('#msg').innerHTML=`<div class="${kind==='error'?'notice':'success'}">${t}</div>`; setTimeout(()=>$('#msg').innerHTML='',4500)}
+function initSupabase(){try{if(state.settings.url&&state.settings.key&&window.supabase){supabaseClient=window.supabase.createClient(state.settings.url,state.settings.key);$('#mode').textContent='Local + Supabase prêt';}else{$('#mode').textContent='Local';}}catch(e){supabaseClient=null;$('#mode').textContent='Local';}}
+function productOptions(){return state.products.map(p=>`<option value="${p.id}">${p.name} — stock ${p.stock}</option>`).join('')}
+function margin(p){return (Number(p.sell)||0)-(Number(p.buy)||0)}
+function pct(p){return p.sell>0?Math.round((margin(p)/p.sell)*100):0}
+function nav(view){$$('.view').forEach(v=>v.classList.add('hidden'));$('#'+view).classList.remove('hidden');$$('.tab').forEach(b=>b.classList.toggle('active',b.dataset.view===view));render(view)}
+$$('.tab').forEach(b=>b.onclick=()=>nav(b.dataset.view));
+function render(v='dashboard'){if(v==='dashboard')renderDashboard(); if(v==='products')renderProducts(); if(v==='stock')renderStock(); if(v==='purchases')renderPurchases(); if(v==='sales')renderSales(); if(v==='supabase')renderSupabase(); if(v==='backup')renderBackup();}
+function renderDashboard(){let value=state.products.reduce((s,p)=>s+p.stock*p.buy,0), ca=state.sales.reduce((s,x)=>s+x.total,0), low=state.products.filter(p=>p.stock<=p.min).length; $('#dashboard').innerHTML=`<div class="stats"><div class="stat"><span class="muted">Produits</span><b>${state.products.length}</b></div><div class="stat"><span class="muted">Valeur stock achat</span><b>${money(value)}</b></div><div class="stat"><span class="muted">CA ventes</span><b>${money(ca)}</b></div><div class="stat"><span class="muted">Alertes stock</span><b>${low}</b></div></div><div class="card"><h2>Alertes stock faible</h2>${tableProducts(state.products.filter(p=>p.stock<=p.min))}</div><div class="card"><h2>Dernières ventes</h2>${tableSales(state.sales.slice(-8).reverse())}</div>`}
+function tableProducts(arr){if(!arr.length)return '<p class="muted">Aucun produit.</p>';return `<table><thead><tr><th>Produit</th><th>Catégorie</th><th>Achat</th><th>Vente</th><th>Marge</th><th>Stock</th><th>Alerte</th><th>Actions</th></tr></thead><tbody>${arr.map(p=>`<tr><td><b>${p.name}</b><br><span class="muted small">${p.barcode||''}</span></td><td>${p.cat||''}</td><td>${money(p.buy)}</td><td>${money(p.sell)}</td><td>${money(margin(p))} · ${pct(p)}%</td><td>${p.stock}</td><td><span class="pill ${p.stock<=p.min?'low':'okpill'}">min ${p.min}</span></td><td class="actions"><button onclick="editProduct('${p.id}')">Modifier</button><button class="danger" onclick="delProduct('${p.id}')">Suppr.</button></td></tr>`).join('')}</tbody></table>`}
+function renderProducts(){ $('#products').innerHTML=`<div class="card"><h2>Ajouter / modifier un produit</h2><input id="pid" type="hidden"><div class="row"><input id="pname" placeholder="Nom produit"><input id="pcat" placeholder="Catégorie"><input id="psupplier" placeholder="Fournisseur"><input id="pbarcode" placeholder="Code-barres"></div><div class="row"><input id="pbuy" type="number" step="0.01" placeholder="Prix achat HT/TTC"><input id="psell" type="number" step="0.01" placeholder="Prix vente"><input id="pstock" type="number" step="1" placeholder="Stock"><input id="pmin" type="number" step="1" placeholder="Stock mini"></div><div class="toolbar"><button onclick="saveProduct()">Enregistrer produit</button><button class="secondary" onclick="clearProductForm()">Nouveau</button></div></div><div class="card"><h2>Liste produits</h2>${tableProducts(state.products)}</div>`}
+function saveProduct(){let id=$('#pid').value||uid();let p={id,name:$('#pname').value.trim(),cat:$('#pcat').value.trim(),supplier:$('#psupplier').value.trim(),barcode:$('#pbarcode').value.trim(),buy:+$('#pbuy').value||0,sell:+$('#psell').value||0,stock:+$('#pstock').value||0,min:+$('#pmin').value||0}; if(!p.name)return msg('Nom du produit obligatoire','error'); let i=state.products.findIndex(x=>x.id===id); if(i>=0)state.products[i]=p; else state.products.push(p); save(); renderProducts(); msg('Produit enregistré')}
+function editProduct(id){nav('products');setTimeout(()=>{let p=state.products.find(x=>x.id===id); if(!p)return; $('#pid').value=p.id;$('#pname').value=p.name;$('#pcat').value=p.cat;$('#psupplier').value=p.supplier;$('#pbarcode').value=p.barcode;$('#pbuy').value=p.buy;$('#psell').value=p.sell;$('#pstock').value=p.stock;$('#pmin').value=p.min;},0)}
+function clearProductForm(){['pid','pname','pcat','psupplier','pbarcode','pbuy','psell','pstock','pmin'].forEach(id=>$('#'+id).value='')}
+function delProduct(id){if(confirm('Supprimer ce produit ?')){state.products=state.products.filter(p=>p.id!==id);save();renderProducts()}}
+function renderStock(){ $('#stock').innerHTML=`<div class="card"><h2>Correction stock</h2><div class="row3"><select id="stockpid">${productOptions()}</select><input id="stockqty" type="number" placeholder="Nouveau stock"><button onclick="setStock()">Mettre à jour</button></div></div><div class="card"><h2>Stock actuel</h2>${tableProducts(state.products)}</div>`}
+function setStock(){let p=state.products.find(x=>x.id===$('#stockpid').value); if(!p)return; p.stock=+$('#stockqty').value||0; save(); renderStock(); msg('Stock mis à jour')}
+function renderPurchases(){ $('#purchases').innerHTML=`<div class="card"><h2>Entrée achat / livraison</h2><div class="row"><select id="aprod">${productOptions()}</select><input id="aqty" type="number" placeholder="Quantité reçue"><input id="aprice" type="number" step="0.01" placeholder="Prix achat unitaire"><button onclick="addPurchase()">Ajouter au stock</button></div></div><div class="card"><h2>Historique achats</h2>${tablePurchases()}</div>`}
+function addPurchase(){let p=state.products.find(x=>x.id===$('#aprod').value); let q=+$('#aqty').value||0, pr=+$('#aprice').value; if(!p||q<=0)return msg('Choisis un produit et une quantité','error'); p.stock+=q; if(pr>0)p.buy=pr; state.purchases.push({id:uid(),date:new Date().toLocaleString('fr-FR'),product:p.name,qty:q,price:pr||p.buy,total:q*(pr||p.buy)}); save(); renderPurchases(); msg('Achat ajouté')}
+function tablePurchases(){let a=state.purchases.slice().reverse(); if(!a.length)return '<p class="muted">Aucun achat.</p>'; return `<table><thead><tr><th>Date</th><th>Produit</th><th>Qté</th><th>PU</th><th>Total</th></tr></thead><tbody>${a.map(x=>`<tr><td>${x.date}</td><td>${x.product}</td><td>${x.qty}</td><td>${money(x.price)}</td><td>${money(x.total)}</td></tr>`).join('')}</tbody></table>`}
+function renderSales(){ $('#sales').innerHTML=`<div class="card"><h2>Nouvelle vente</h2><div class="row"><select id="sprod">${productOptions()}</select><input id="sqty" type="number" value="1" placeholder="Quantité"><input id="sprice" type="number" step="0.01" placeholder="Prix vente si différent"><button onclick="addSale()">Enregistrer vente</button></div></div><div class="card"><h2>Historique ventes</h2>${tableSales(state.sales.slice().reverse())}</div>`}
+function addSale(){let p=state.products.find(x=>x.id===$('#sprod').value); let q=+$('#sqty').value||0, pr=+$('#sprice').value||p?.sell||0; if(!p||q<=0)return msg('Choisis un produit et une quantité','error'); if(p.stock<q&&!confirm('Stock insuffisant. Continuer ?'))return; p.stock-=q; state.sales.push({id:uid(),date:new Date().toLocaleString('fr-FR'),product:p.name,qty:q,price:pr,total:q*pr,margin:q*(pr-p.buy)}); save(); renderSales(); msg('Vente enregistrée')}
+function tableSales(arr){if(!arr.length)return '<p class="muted">Aucune vente.</p>';return `<table><thead><tr><th>Date</th><th>Produit</th><th>Qté</th><th>PU</th><th>Total</th><th>Marge</th></tr></thead><tbody>${arr.map(x=>`<tr><td>${x.date}</td><td>${x.product}</td><td>${x.qty}</td><td>${money(x.price)}</td><td>${money(x.total)}</td><td>${money(x.margin||0)}</td></tr>`).join('')}</tbody></table>`}
+function renderSupabase(){ $('#supabase').innerHTML=`<div class="card"><h2>Connexion Supabase</h2><div class="notice">Cette version fonctionne même sans Supabase. Supabase est prévu pour la synchronisation cloud ensuite.</div><div class="row2"><input id="surl" placeholder="https://xxxx.supabase.co" value="${state.settings.url||''}"><input id="skey" placeholder="sb_publishable_..." value="${state.settings.key||''}"></div><div class="toolbar"><button onclick="saveSupabase()">Enregistrer</button><button class="secondary" onclick="testSupabase()">Tester connexion</button></div></div><div class="card"><h2>SQL à créer dans Supabase</h2><p class="muted">Va dans Supabase → SQL Editor → New query, colle le contenu du fichier <b>supabase/schema.sql</b>, puis Run.</p></div>`}
+function saveSupabase(){state.settings.url=$('#surl').value.trim().replace('/rest/v1','');state.settings.key=$('#skey').value.trim();save();initSupabase();msg('Réglages Supabase enregistrés')}
+async function testSupabase(){saveSupabase(); if(!supabaseClient)return msg('Clé ou URL manquante','error'); let {error}=await supabaseClient.from('products').select('id').limit(1); if(error)msg('Connexion OK mais table products absente ou RLS bloquant : '+error.message,'error'); else msg('Connexion Supabase OK')}
+function renderBackup(){ $('#backup').innerHTML=`<div class="card"><h2>Sauvegarde</h2><div class="toolbar"><button onclick="exportJSON()">Exporter JSON</button><button onclick="exportCSV()">Exporter produits CSV</button><button class="secondary" onclick="document.getElementById('importfile').click()">Importer JSON</button><input id="importfile" type="file" accept="application/json" class="hidden" onchange="importJSON(event)"><button class="danger" onclick="resetAll()">Tout effacer</button></div></div>`}
+function download(name,txt,type='application/json'){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;a.click()}
+function exportJSON(){download('lpc-manager-sauvegarde.json',JSON.stringify(state,null,2))}
+function exportCSV(){let rows=[['Nom','Categorie','Fournisseur','Code-barres','Achat','Vente','Stock','Stock mini']].concat(state.products.map(p=>[p.name,p.cat,p.supplier,p.barcode,p.buy,p.sell,p.stock,p.min]));download('produits-lpc.csv',rows.map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(';')).join('\n'),'text/csv')}
+function importJSON(e){let f=e.target.files[0]; if(!f)return; let r=new FileReader(); r.onload=()=>{try{state=JSON.parse(r.result);save();render();msg('Sauvegarde importée')}catch(err){msg('Fichier invalide','error')}}; r.readAsText(f)}
+function resetAll(){if(confirm('Tout effacer ?')){localStorage.removeItem('lpc_solo_state');location.reload()}}
+initSupabase(); renderDashboard();
+</script>
+</body>
 </html>
